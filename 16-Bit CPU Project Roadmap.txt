@@ -1,0 +1,337 @@
+16-Bit CPU Project Roadmap
+Overall Architecture
+
+The computer consists of:
+
+- Clock
+- Bus
+- Program Counter (PC)
+- Accumulator / Registers
+- Arithmetic Logic Unit (ALU)
+- Flags Register
+- B Register
+- X Register
+- Y Register
+- Displays
+- Frame Buffer
+- Memory Address Register (MAR)
+- RAM
+- Instruction Register (IR)
+- Step Counter
+- Stack
+
+The system is divided into:
+
+1. Hardware side
+   - CPU datapath
+   - Registers
+   - ALU
+   - Control logic
+   - Memory
+   - Bus system
+
+2. Software side
+   - ISA (Instruction Set Architecture)
+   - Emulator
+   - Assembler
+   - Parser
+   - Memory layout
+   - Debugger
+   - Test programs
+DEVELOPMENT ORDER
+1. Define ISA
+2. Define registers
+3. Define memory layout
+4. Build emulator
+5. Run hardcoded machine code
+6. Build assembler
+7. Build parser
+8. Add labels
+9. Add debugger
+10. Match hardware to emulator
+INSTRUCTION SET
+4-bit opcode system
+0000 ADD
+0001 ADC
+0010 AND
+0011 OR
+0100 NOR
+0101 CMP
+0110 PUSH
+0111 POP
+1000 MW
+1001 LW
+1010 SW
+1011 LDA
+1100 SBB
+1101 JNZ
+1110 INB
+1111 OUTB
+INSTRUCTION FORMAT
+16-bit instruction
+[ opcode 4 ][ dest 4 ][ src 4 ][ mode/immediate ]
+
+Example:
+
+ADD R1, R2
+0000 0001 0010 0000
+
+Immediate mode:
+
+MW R1, 5
+1000 0001 0000 0101
+REGISTER MAP
+
+Example register assignments:
+
+R0   A
+R1   B
+R2   X
+R3   Y
+R4   H
+R5   L
+R6   MAR
+R7   MDR
+R8   IR
+R9   FLAGS
+R10  SP
+R11  BP
+R12  TMP
+R13  FB
+R14  IO
+R15  RESERVED
+MEMORY LAYOUT
+
+Example layout:
+
+0x0000–0x7FFF   Program RAM
+0x8000–0x8FFF   Stack
+0x9000–0x9FFF   Framebuffer
+0xA000–0xA0FF   I/O Ports
+0xFF00–0xFFFF   BIOS / Boot ROM
+CPU EMULATOR BACKBONE
+Main structures
+#define MEM_SIZE 65536
+#define NUM_REGS 16
+
+uint16_t R[NUM_REGS];
+uint16_t memory[MEM_SIZE];
+uint16_t ports[256];
+
+uint16_t PC = 0;
+uint16_t SP = 0xFFFE;
+uint16_t IR = 0;
+uint16_t FLAGS = 0;
+FLAGS
+#define FLAG_Z 0x01
+#define FLAG_C 0x02
+#define FLAG_N 0x04
+FETCH
+uint16_t fetch(void) {
+    return memory[PC++];
+}
+REGISTER POINTER ACCESS
+uint16_t *get_reg(uint8_t index) {
+    return &R[index & 0xF];
+}
+
+Usage:
+
+uint16_t *rd = get_reg(dest);
+uint16_t *rs = get_reg(src);
+
+*rd = *rd + *rs;
+
+This mimics selecting registers from instruction bits.
+
+FETCH-DECODE-EXECUTE CYCLE
+while (running) {
+
+    IR = fetch();
+
+    execute(IR);
+}
+SIMPLE MACHINE CODE TEST
+memory[0] = 0x8105; // MW R1, 5
+memory[1] = 0x8203; // MW R2, 3
+memory[2] = 0x0120; // ADD R1, R2
+memory[3] = 0xF100; // OUTB 0, R1
+memory[4] = 0xFFFF; // HLT
+SAMPLE ASSEMBLY PROGRAM
+MW R1, 5
+MW R2, 3
+ADD R1, R2
+OUTB 0, R1
+HLT
+ASSEMBLER PURPOSE
+
+Converts:
+
+ADD R1, R2
+
+into:
+
+0x0120
+SIMPLE ASSEMBLER FEATURES
+
+Supports:
+
+- Registers
+- Immediate values
+- Hex numbers
+- Comments
+- Basic instructions
+
+Example:
+
+; comment
+MW R1, 5
+ADD R1, R2
+PARSER PURPOSE
+
+Parser converts raw assembly text into structured data.
+
+Example:
+
+loop: ADD R1, 1
+
+becomes:
+
+Label: loop
+Mnemonic: ADD
+Operand1: R1
+Operand2: 1
+PARSER STRUCT
+typedef struct {
+
+    char label[64];
+
+    char mnemonic[64];
+
+    char operands[3][64];
+
+    int operand_count;
+
+    int has_label;
+
+    int is_empty;
+
+} ParsedLine;
+PARSER PIPELINE
+assembly line
+    ↓
+remove comments
+    ↓
+normalize commas/tabs
+    ↓
+extract labels
+    ↓
+tokenize
+    ↓
+ParsedLine struct
+    ↓
+assembler
+    ↓
+machine code
+LABEL SYSTEM
+
+Future feature:
+
+loop:
+    ADD R1, 1
+    JNZ loop
+
+Assembler performs:
+
+label → memory address
+MICROCODE / CONTROL LOGIC
+
+Each instruction executes over several clock cycles.
+
+Example:
+
+FETCH0:
+    PC → MAR
+
+FETCH1:
+    RAM → IR
+    PC++
+
+ADD0:
+    R1 → ALU
+
+ADD1:
+    R2 → ALU
+    ALU → R1
+
+This eventually maps directly to Logisim control signals.
+
+DEBUGGER IDEAS
+
+Print CPU state:
+
+PC=0002
+IR=0120
+R1=0008
+R2=0003
+FLAGS=0000
+
+Useful for debugging emulator and hardware.
+
+PROJECT FOLDER STRUCTURE
+cpu16/
+├── main.c
+├── cpu.h
+├── cpu.c
+├── assembler.h
+├── assembler.c
+├── parser.h
+├── parser.c
+├── programs/
+│   ├── add.asm
+│   ├── loop.asm
+│   └── stack.asm
+├── tests.c
+└── Makefile
+RECOMMENDED NEXT STEPS
+Immediate next goal
+
+Make this work:
+
+MW R1, 5
+MW R2, 3
+ADD R1, R2
+OUTB 0, R1
+HLT
+
+If emulator prints:
+
+8
+
+then the core CPU works.
+
+After that:
+
+1. Add labels
+2. Add jumps
+3. Add stack calls
+4. Add framebuffer
+5. Add interrupts
+6. Add BIOS
+7. Add keyboard input
+8. Add debugger
+9. Connect emulator to hardware design
+LONG-TERM GOALS
+
+Possible future additions:
+
+- Text mode display
+- Graphics framebuffer
+- Keyboard controller
+- Sound chip
+- Interrupt controller
+- SD card / disk interface
+- Tiny operating system
+- C compiler backend
+- Verilog implementation
+- FPGA implementation
